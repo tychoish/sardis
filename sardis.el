@@ -9,8 +9,6 @@
 
 ;;; Code:
 
-(keymap-set hud-core-map "r" #'sardis-run)
-
 ;;; Alert style
 
 (with-eval-after-load 'alert

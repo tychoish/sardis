@@ -11,17 +11,23 @@
 
 ;;; Alert style
 
-(with-eval-after-load 'alert
-  (alert-define-style
-   'sardis
-   :title "Notify via sardis"
-   :notifier
-   (lambda (info)
-     (start-process
-      "sardis-alert" nil
-      "sardis" "notify" "send"
-      (or (plist-get info :title) "emacs")
-      (or (plist-get info :message) "")))))
+(defun sardis-register-alert-style ()
+  "Register `sardis' alert style with `alert'."
+  (interactive)
+  (when (fboundp 'alert-define-style)
+    (alert-define-style
+     'sardis
+     :title "Notify via sardis"
+     :notifier
+     (lambda (info)
+       (start-process
+        "sardis-alert" nil
+        "sardis" "notify" "send"
+        (or (plist-get info :title) "emacs")
+        (or (plist-get info :message) ""))))))
+
+(when (featurep 'alert)
+  (sardis-register-alert-style))
 
 ;;; Commands
 (defun sardis--select-cmd ()
@@ -111,9 +117,6 @@ units into `daemons-dash-config-registry' when `daemons-dash-config' is availabl
                :provider provider
                :expected-status expected
                :doc (plist-get s :name)))))))))
-
-(with-eval-after-load 'daemons-dash-config
-  (sardis-load-daemons-config))
 
 (provide 'sardis)
 ;;; sardis.el ends here

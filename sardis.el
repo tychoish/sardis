@@ -84,14 +84,18 @@
   :type 'file
   :group 'sardis)
 
+(declare-function arch-daemons-register-service "arch-daemons-config"
+                  (name &rest props))
+
 ;;;###autoload
 (defun sardis-load-daemons-config (&optional file)
-  "Load expected system service declarations from Sardis YAML config FILE.
-Defaults to `sardis-daemons-config-file'. Registers parsed service
-units into `daemons-dash-config-registry' when `daemons-dash-config' is available."
+  "Load expected system service declarations from Sardis YAML FILE.
+Defaults to `sardis-daemons-config-file'.  Registers parsed service
+units into `arch-daemons-config-registry' when `arch-daemons-config'
+is available."
   (interactive)
   (let ((path (expand-file-name (or file sardis-daemons-config-file))))
-    (when (and (file-exists-p path) (featurep 'daemons-dash-config))
+    (when (and (file-exists-p path) (featurep 'arch-daemons-config))
       (let* ((content (with-temp-buffer
                         (insert-file-contents path)
                         (buffer-string)))
@@ -111,7 +115,7 @@ units into `daemons-dash-config-registry' when `daemons-dash-config' is availabl
                  (provider (if is-user 'systemd-user 'systemd-system))
                  (expected (if disabled 'inactive 'active)))
             (when unit
-              (daemons-dash-register-service
+              (arch-daemons-register-service
                unit
                :name unit
                :provider provider

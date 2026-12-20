@@ -9,6 +9,16 @@
 
 ;;; Code:
 
+(require 'subr-x)
+
+(declare-function alert "alert" (message &rest args))
+(declare-function alert-define-style "alert" (name &rest plist))
+(declare-function annotated-completing-read "annotated-completing-read"
+                  (table &rest args))
+(declare-function arch-daemons-register-service "arch-daemons-config"
+                  (name &rest props))
+(declare-function compilation-insert-annotation "compile" (&rest args))
+
 ;;; Alert style
 
 (defun sardis-register-alert-style ()
@@ -31,51 +41,58 @@
 
 ;;; Commands
 (defun sardis--select-cmd ()
+  "Select a sardis command using `annotated-completing-read'."
   (annotated-completing-read
    (thread-last (process-lines "sardis" "cmd" "--annotate")
-		(mapcar (lambda (it) (split-string it "\t" t "[ \s\t\n]")))
-		(mapcar (lambda (cc) (cons (car cc) (cadr cc)))))
+                (mapcar (lambda (it) (split-string it "\t" t "[ \s\t\n]")))
+                (mapcar (lambda (cc) (cons (car cc) (cadr cc)))))
    :prompt "sards.cmds =>"
    :require-match nil
    :category 'tychoish/sardis-cmds))
 
 ;;;###autoload
 (defun sardis-run (&optional sardis-command)
-  "Select and run a sardis command in a compile buffer."
+  "Select and run a sardis command in a compile buffer.
+When SARDIS-COMMAND is non-nil, run it without prompting."
   (interactive)
   (let* ((selection (or sardis-command
-			(sardis--select-cmd)))
+                        (sardis--select-cmd)))
          (task-id (format "sardis-cmd-%s" selection))
          (op-buffer-name (concat "*" task-id "*")))
 
     (with-current-buffer (get-buffer-create op-buffer-name)
-      (add-one-shot-hook :name "task-id"
-       :hook 'compilation-finish-functions
-       :local t
-       :make-unique t
-       :args (compilation-buffer message)
-       :form (when (< 30 (float-time (time-since (current-idle-time))))
-               (alert (string-trim message)
-                      :title (format "sardis: %s" selection)
-                      :style 'sardis
-                      :severity 'moderate
-                      :category 'sardis)))
+      (letrec ((on-finish
+                (lambda (compilation-buffer message)
+                  (when (buffer-live-p compilation-buffer)
+                    (with-current-buffer compilation-buffer
+                      (remove-hook 'compilation-finish-functions on-finish t)))
+                  (when-let* ((idle (current-idle-time)))
+                    (when (and (< 30 (float-time idle))
+                               (fboundp 'alert))
+                      (alert (string-trim message)
+                             :title (format "sardis: %s" selection)
+                             :style 'sardis
+                             :severity 'moderate
+                             :category 'sardis))))))
+        (add-hook 'compilation-finish-functions on-finish nil t))
 
       (save-excursion
         (goto-char (point-min))
-	(with-force-write
-	    (if (zerop (buffer-size))
-		(compilation-insert-annotation (format "# %s\n\n" selection))
-	      (compilation-insert-annotation "\n"))
+        (let ((inhibit-read-only t))
+          (if (zerop (buffer-size))
+              (compilation-insert-annotation (format "# %s\n\n" selection))
+            (compilation-insert-annotation "\n"))
           (compilation-insert-annotation
-	   (format "--- [%s] -- %s --\n" selection (format-time-string "%Y-%m-%d %H:%M:%S")))))
+           (format "--- [%s] -- %s --\n"
+                   selection
+                   (format-time-string "%Y-%m-%d %H:%M:%S")))))
 
       (compilation-start
        (concat "sardis cmd " selection)
-       (pa "mode" :is nil)
-       (compile-buffer-name op-buffer-name)
-       (pa "highlight-regexp" :is nil)
-       (pa "continue" :is nil)))))
+       nil
+       (lambda (&optional _) op-buffer-name)
+       nil
+       nil))))
 
 ;;; Daemons Dashboard Integration
 
@@ -83,9 +100,6 @@
   "Path to the Sardis declarative system configuration file."
   :type 'file
   :group 'sardis)
-
-(declare-function arch-daemons-register-service "arch-daemons-config"
-                  (name &rest props))
 
 ;;;###autoload
 (defun sardis-load-daemons-config (&optional file)
